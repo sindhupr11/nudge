@@ -1,0 +1,4 @@
+<resources><style name="Nudge" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@drawable/window</item>
+        <item name="android:windowSplashScreenBackground">#3B2A55</item>
+    </style></resources>
