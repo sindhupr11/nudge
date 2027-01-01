@@ -26,12 +26,12 @@ import kotlinx.coroutines.withContext
 @Composable
 fun Limits(d: Data, resumed: Int, go: Actions) {
     val context = LocalContext.current; val allowed = remember(resumed) { Screentime.allowed(context) }
-    var used by remember { mutableStateOf<Map<String, Pair<Long, Long>>>(emptyMap()) }; var editing by rememberSaveable { mutableStateOf<String?>(null) }
-    LaunchedEffect(d, allowed) { val time = Screentime(context); while (allowed) { used = withContext(Dispatchers.IO) { val at = System.currentTimeMillis(); time.now(at).let { u -> d.limits.associate { it.app to (u.sitting(it.app, at) to u.total(it.app, at)) } } }; delay(10_000) } }
+    var used by remember { mutableStateOf<Map<String, Triple<Long, Long, Long>>>(emptyMap()) }; var editing by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(d, allowed) { val time = Screentime(context); while (allowed) { used = withContext(Dispatchers.IO) { val at = System.currentTimeMillis(); time.now(at).let { u -> d.limits.associate { it.app to Triple(u.sitting(it.app, at), u.total(it.app, at), u.sinceNudge(it.app, at)) } } }; delay(10_000) } }
 
     Screen("Limits", go, tab = "limits", add = "Add app" to { go.open("apps") }, actions = { TextButton({ go.open("settings") }) { Text("Settings") } }) {
-        if (d.limits.any { it.on }) item { Setup(resumed) }
-        if (d.limits.isEmpty()) item { Hint("No limits. Add an app to be nudged when you've been on it for too long.") } else item { Hint("After this long at a time, Nudge suggests some of today's routines and your activities. You can close that and carry on, and the count starts again. So does a break of 5 minutes.") }
+        if (d.limits.any { it.on }) item { Setup(resumed, d.limits.any { it.on && it.app == INSTAGRAM }) }
+        if (d.limits.isEmpty()) item { Hint("No limits. Add an app to be nudged when you've been on it for too long.") } else item { Hint("After this long at a time, Nudge suggests some of today's routines and your activities. You can close that and carry on, and it comes back after the same time again. A break of 5 minutes starts the count from zero.") }
         items(d.limits, key = { it.app }) { l ->
             val time = used[l.app]
             Tile(Modifier.animateItem()) {
@@ -40,8 +40,8 @@ fun Limits(d: Data, resumed: Int, go: Actions) {
                         Column(Modifier.weight(1f)) { Text(l.name, style = MaterialTheme.typography.titleMedium); Text("${spent(l.minutes * 60_000L)} at a time", color = MaterialTheme.colorScheme.onSurfaceVariant) }
                         Switch(l.on, { on -> go.change({ it.put(l.copy(on = on)) }) }, Modifier.semantics { contentDescription = "Limit ${l.name}" })
                     }
-                    if (time != null) { val (now, today) = time
-                        LinearProgressIndicator({ (now / (l.minutes * 60_000f)).coerceAtMost(1f) }, Modifier.fillMaxWidth().height(8.dp), color = MaterialTheme.colorScheme.tertiary, trackColor = MaterialTheme.colorScheme.surfaceContainerHighest, gapSize = 0.dp, drawStopIndicator = {})
+                    if (time != null) { val (now, today, sinceNudge) = time
+                        LinearProgressIndicator({ (sinceNudge / (l.minutes * 60_000f)).coerceAtMost(1f) }, Modifier.fillMaxWidth().height(8.dp), color = MaterialTheme.colorScheme.tertiary, trackColor = MaterialTheme.colorScheme.surfaceContainerHighest, gapSize = 0.dp, drawStopIndicator = {})
                         Text("${spent(now)} this time · ${spent(today)} today", style = MaterialTheme.typography.bodyMedium)
                     }
                 }
@@ -62,12 +62,13 @@ private fun LimitDialog(l: Limit, close: () -> Unit, remove: () -> Unit, save: (
 /** What still has to be turned on, one step at a time. Shows nothing once it's all done. */
 @SuppressLint("BatteryLife") // checking for a limit in the background is what the app is for
 @Composable
-private fun Setup(resumed: Int) {
+private fun Setup(resumed: Int, instagram: Boolean) {
     val context = LocalContext.current; val self = Uri.fromParts("package", context.packageName, null)
-    val step = remember(resumed) {
+    val step = remember(resumed, instagram) {
         if (!Screentime.allowed(context)) Triple("Let Nudge see how long apps are open", "Limits don't work without it. Find Nudge in the list and turn it on.", listOf(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS, self), Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)))
         else if (!Settings.canDrawOverlays(context)) Triple("Let Nudge cover other apps", "Limits don't work without it. Turn on \"Display over other apps\" for Nudge.", listOf(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, self)))
         else if (!context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName)) Triple("Let Nudge keep running", "Otherwise Android may stop it to save battery, and the limits with it.", listOf(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, self)))
+        else if (instagram && !ReelService.on(context)) Triple("Let Nudge count reels", "Limits work without it. Find Nudge under Accessibility and turn it on. It's only told when something scrolls in Instagram, not what's on your screen.", listOf(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)))
         else null
     } ?: return
     Card(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp), colors = CardDefaults.cardColors(Brand.accent, Brand.onAccent)) {

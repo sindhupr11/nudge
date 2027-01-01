@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.LocalDate
 
 class NudgeApp : Application() {
     val store by lazy { Store(this) }
@@ -29,6 +30,11 @@ class NudgeApp : Application() {
     fun nudges(): List<Moment> = nudges.all.map { (app, at) -> Moment(at as Long, Did.NUDGED, app) }
     /** For the tests. */
     fun forgetNudges() { nudges.edit().clear().commit() }
+
+    private val reels by lazy { getSharedPreferences("reels", MODE_PRIVATE) }
+    /** How many reels I've seen today. Only today's are kept. */
+    fun reels(): Int = if (reels.getString("day", null) == "${LocalDate.now()}") reels.getInt("count", 0) else 0
+    fun sawReel() { val n = reels() + 1; reels.edit().putString("day", "${LocalDate.now()}").putInt("count", n).apply() }
 
     /**
      * Saves in the order things were tapped, and finishes even if the screen closes. Then sets the reminders and the time limits to match.

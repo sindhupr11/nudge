@@ -16,7 +16,8 @@ class Usage(private val from: Long) {
     private class Page { var open = 0; var paused: Long? = null }
     private val pages = HashMap<String, HashMap<String, Page>>()
     private val totals = HashMap<String, Long>()
-    private class Sitting(var time: Long = 0, var end: Long = Long.MIN_VALUE / 2)
+    /** [nudged] is what [time] was at the last nudge. */
+    private class Sitting(var time: Long = 0, var end: Long = Long.MIN_VALUE / 2, var nudged: Long = 0) { fun restartAfterBreak(at: Long) { if (at - end >= BREAK) { time = 0; nudged = 0 } } }
     private val sittings = HashMap<String, Sitting>()
     private var screenOn = true
     private var last = Long.MIN_VALUE
@@ -35,14 +36,16 @@ class Usage(private val from: Long) {
             Did.SCREEN_ON -> screenOn = true
             Did.SCREEN_OFF -> screenOn = false
             Did.SHUTDOWN -> { pages.clear(); screenOn = true }
-            Did.NUDGED -> sittings[m.app] = Sitting(0, at)
+            Did.NUDGED -> sittings.getOrPut(m.app) { Sitting() }.run { restartAfterBreak(at); nudged = time; end = at }
         }
-        pages.keys.forEach { if (it !in open && isOpen(it)) sittings.getOrPut(it) { Sitting() }.run { if (at - end >= BREAK) time = 0 } }
+        pages.keys.forEach { if (it !in open && isOpen(it)) sittings.getOrPut(it) { Sitting() }.restartAfterBreak(at) }
     }
 
     fun isOpen(app: String) = screenOn && pages[app]?.values?.any { it.open > 0 } == true
-    /** Milliseconds in one go, up to [now]. Starts from zero after a break or a nudge. */
+    /** Milliseconds in one go, up to [now]. Starts from zero after a break, and carries on after a nudge. */
     fun sitting(app: String, now: Long): Long { val s = sittings[app] ?: return 0; return if (isOpen(app)) s.time + maxOf(0, now - last) else if (now - s.end >= BREAK) 0 else s.time }
+    /** The part of [sitting] since the last nudge, which is what the limit is for. */
+    fun sinceNudge(app: String, now: Long): Long = maxOf(0, sitting(app, now) - (sittings[app]?.nudged ?: 0))
     /** Milliseconds, up to [now]. */
     fun total(app: String, now: Long): Long = (totals[app] ?: 0) + if (isOpen(app)) maxOf(0, now - maxOf(last, from)) else 0
 }

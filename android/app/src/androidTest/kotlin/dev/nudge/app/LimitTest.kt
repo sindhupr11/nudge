@@ -28,4 +28,15 @@ class LimitTest : OnPhone() {
         shell("input keyevent HOME"); Thread.sleep(1_000); val before = now(); limit(1_440); val from = SystemClock.elapsedRealtime(); open(); waitFor(other); Thread.sleep(6_000); assertTrue(front(), other in front()); shell("input keyevent HOME"); Thread.sleep(1_500); val took = SystemClock.elapsedRealtime() - from
         val counted = now() - before; println("counted $counted of $took ms"); assertTrue("$counted of $took", counted in 5_500..took); assertEquals("counting afresh gives the same", now(), Screentime(app).run { val at = System.currentTimeMillis(); now(at).total(other, at) })
     }
+
+    /** Really on screen, and not only added: Android's settings hide other apps' windows. */
+    private fun bubble() = shell("dumpsys window windows").split("\n  Window #").any { "Nudge bubble" in it.lineSequence().first() && "isVisible=true" in it }
+    private fun waitForBubble(on: Boolean) { val from = SystemClock.elapsedRealtime(); while (bubble() != on) { check(SystemClock.elapsedRealtime() - from < 6_000) { "Bubble still ${if (on) "missing" else "there"}" }; Thread.sleep(100) } }
+    /** Over the clock app. */
+    @Test fun showsTheBubbleOnlyOverTheApp() {
+        val show = "android.intent.action.SHOW_ALARMS"; val clock = shell("cmd package resolve-activity --brief -a $show").trim().lines().last().substringBefore('/'); val l = Limit(clock, "Clock", 1_440); fun openClock() { shell("am start -a $show"); waitFor(clock) }
+        shell("input keyevent HOME"); app.store.put(l); Reminder.sync(app); Thread.sleep(2_500); assertFalse(bubble()); openClock(); waitForBubble(true); Thread.sleep(500); shot("bubble"); shell("input keyevent HOME"); waitForBubble(false)
+        openClock(); waitForBubble(true); app.store.put(l.copy(on = false)); Reminder.sync(app); waitForBubble(false); shell("input keyevent HOME")
+    }
+    @Test fun keepsTheReelsForToday() { val before = app.reels(); app.sawReel(); app.sawReel(); assertEquals(before + 2, app.reels()) }
 }

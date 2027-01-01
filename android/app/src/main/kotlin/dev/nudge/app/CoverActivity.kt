@@ -32,7 +32,7 @@ fun suggestions(c: Contents, today: LocalDate, random: Random = Random): Suggest
     return Suggestions(active.filter { it.type == Type.ROUTINE && it.isDue(today) && it.id !in done }.take(2), active.filter { it.type == Type.ACTIVITY }.take(2))
 }
 
-/** Comes up over an app after too long at a time. Closing it goes back to that app, and the count starts again. */
+/** Comes up over an app after too long at a time. Closing it goes back to that app, and it comes back after the same time again. */
 class CoverActivity : ComponentActivity() {
     private var shown by mutableStateOf<Intent?>(null)
 
@@ -52,7 +52,8 @@ class CoverActivity : ComponentActivity() {
 
     companion object {
         private const val APP = "app"; private const val NAME = "name"; private const val MINUTES = "minutes"
-        fun over(c: Context, l: Limit): Intent = Intent(c, CoverActivity::class.java).putExtra(APP, l.app).putExtra(NAME, l.name).putExtra(MINUTES, l.minutes).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
+        /** [minutes] is how long I've been on it this time, which is more than the limit if I've carried on before. */
+        fun over(c: Context, l: Limit, minutes: Int): Intent = Intent(c, CoverActivity::class.java).putExtra(APP, l.app).putExtra(NAME, l.name).putExtra(MINUTES, minutes).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
     }
 }
 

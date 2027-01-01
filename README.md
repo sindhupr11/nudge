@@ -18,7 +18,9 @@ When the time is up, a full page comes up over the app with:
 - up to two activities, picked at random
 - buttons to open all your routines or activities, go to the home screen, or carry on with the app
 
-It's a nudge, not a lock. If you carry on, the count starts again, and the page comes back after the same time. A break of 5 minutes or more also resets it, but a shorter one, such as answering a message, doesn't.
+It's a nudge, not a lock. If you carry on, the time keeps adding up, and the page comes back after the same time again. With a limit of 10 minutes, that's at 10, 20, 30 and so on. A break of 5 minutes or more starts the count from zero, but a shorter one, such as answering a message, doesn't.
+
+While you're in an app with a limit, a small bubble at the top of the screen shows how long you've been on it this time and in total today. In Instagram it can also show how many reels you've seen today. Taps go through the bubble to the app.
 
 The Limits tab shows how long you've been on each app this time, and in total today.
 
@@ -68,6 +70,7 @@ The release build is signed with your computer's debug key. Keep using the same 
 |---|---|
 | Usage access | To see which app is open and for how long. This never leaves the phone. |
 | Display over other apps | Android asks for this before one app can open a page over another |
+| Accessibility (optional) | To count reels. Nudge is only told when something scrolls in Instagram, and doesn't ask to see what's on the screen. |
 | Unrestricted battery use | So Android doesn't stop the time limits to save power |
 | Notifications, exact alarms and running at startup | Reminders, and starting again after the phone restarts |
 
@@ -77,6 +80,9 @@ While a limit is on, Android shows a small permanent notification for Nudge.
 
 - The page can take a couple of seconds to come up.
 - It's been tested with Android's settings app and a very short limit, but not yet for long with Instagram itself.
+- Counting reels hasn't been tested with Instagram yet, and an Instagram update could break it.
+- A reel you open and leave without swiping isn't counted. Ads between reels are.
+- The bubble can stay for a second or two after you leave the app.
 - How much battery it uses hasn't been measured. It checks every second or two, but only while the screen is on.
 
 ## How it's built
@@ -88,6 +94,8 @@ Kotlin, Jetpack Compose and Material 3, with SQLite for storage. Everything is i
 | `Schedule.kt` | Works out when the next reminder is |
 | `Usage.kt` | Adds up the time an app was open |
 | `Watcher.kt` | Checks the open app every second or two while the screen is on |
+| `Bubble.kt` | The time and reels shown on top of an app |
+| `Reels.kt` | Counts reels |
 | `CoverActivity.kt` | The page that comes up over an app, and what it suggests |
 | `Reminder.kt` | Alarms and notifications |
 | `Store.kt`, `Backup.kt` | The database, and export files |
@@ -97,7 +105,7 @@ Kotlin, Jetpack Compose and Material 3, with SQLite for storage. Everything is i
 
 The time comes from Android's own record of which apps were on screen, so nothing is lost if Nudge restarts. A backup is checked completely before it replaces anything.
 
-It doesn't use an accessibility service. That would react faster, but it could read everything on your screen.
+Time limits don't use an accessibility service. Only the reel count does, because Android's record doesn't show swipes. It's limited to scrolling in Instagram, without access to what's on the screen (`res/xml/reels.xml`).
 
 The app was first called Terminal. Its app ID is still `dev.terminal.app`, because Android would treat a new one as a different app.
 

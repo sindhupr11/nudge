@@ -26,6 +26,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -73,10 +74,11 @@ class Screentime(context: Context) {
     }
 }
 
-/** Runs while a time limit is on. Shows [CoverActivity] over an app that's been open for too long at a time. */
+/** Runs while a time limit is on. Shows a [Bubble] over an app with a limit, and [CoverActivity] once it's been open for too long at a time. */
 class Watcher : Service() {
     private val app get() = application as NudgeApp
     private val scope = CoroutineScope(Dispatchers.Default)
+    private val bubble by lazy { Bubble(this) }
     private val screenOn = MutableStateFlow(true)
     private val screen = object : BroadcastReceiver() { override fun onReceive(context: Context, intent: Intent) { screenOn.value = intent.action == Intent.ACTION_SCREEN_ON } }
 
@@ -91,20 +93,23 @@ class Watcher : Service() {
         registerReceiver(screen, IntentFilter(Intent.ACTION_SCREEN_ON).apply { addAction(Intent.ACTION_SCREEN_OFF) }, RECEIVER_NOT_EXPORTED)
         scope.launch { watch() }
     }
-    override fun onDestroy() { unregisterReceiver(screen); scope.cancel(); super.onDestroy() }
+    override fun onDestroy() { unregisterReceiver(screen); scope.cancel(); bubble.show(null); super.onDestroy() }
 
     private suspend fun watch() {
         val time = Screentime(this); var limits = emptyList<Limit>(); var seen = -1
         while (true) {
             screenOn.first { it } // waits here, using no battery, until the screen is on
-            var open = false
+            var open = false; var text: String? = null
             try {
                 if (seen != app.changes.value) { seen = app.changes.value; limits = app.store.limits().filter { it.on } }
                 if (check()) {
                     val at = System.currentTimeMillis(); val usage = time.now(at)
                     val apps = limits.filter { usage.isOpen(it.app) }; open = apps.isNotEmpty()
-                    apps.firstOrNull { usage.sitting(it.app, at) >= it.minutes * minute }?.let { startActivity(CoverActivity.over(this, it)) }
+                    val over = apps.firstOrNull { usage.sinceNudge(it.app, at) >= it.minutes * minute }
+                    if (over != null) startActivity(CoverActivity.over(this, over, (usage.sitting(over.app, at) / minute).toInt()))
+                    else text = apps.firstOrNull()?.let { bubbleText(usage.sitting(it.app, at), usage.total(it.app, at), if (it.app == INSTAGRAM && ReelService.on(this)) app.reels() else null) }
                 }
+                withContext(Dispatchers.Main) { bubble.show(text) }
             } catch (e: Exception) { Log.w("Nudge", "Couldn't check the time: ${e.javaClass.simpleName}") } // tries again on the next round
             delay(if (open) 1_000 else 2_000)
         }
